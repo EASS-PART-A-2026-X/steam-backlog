@@ -1,15 +1,15 @@
 # Steam Smart Store & Discovery
 
-A full-fledged replica of the core Steam Store ([https://store.steampowered.com/](https://store.steampowered.com/)) and personal backlog experience, augmented with an unbiased AI discovery engine designed to solve choice paralysis when browsing catalog games or managing an owned backlog.
+A full-fledged replica of the core Steam Store (https://store.steampowered.com/) and personal backlog experience, augmented with an unbiased AI discovery engine designed to solve choice paralysis when browsing catalog games or managing an owned backlog.
 
 **Purpose:** help a PC gamer find exactly what to buy and play tonight out of catalog titles or a crowded personal backlog, using natural language mood and free time preferences rather than publisher-promoted marketing banners.
 
-**Operational principle:** after a player queries the catalog with available hours, genre preferences, and current mood, the AI service matches and ranks existing titles with concrete reasoning; afterwards every recommended game exists in the database, fits within the requested time constraints, and can be viewed or tracked in the user's backlog.
+**Operational principle:** after a player queries the catalog with available hours, platform preferences, and current mood, the AI service matches and ranks existing titles with concrete reasoning; afterwards every recommended game exists in the database, fits within the requested time constraints, and can be viewed or tracked in the user's backlog.
 
 ## User stories
 
-1. As a player, I can browse, create, view, update, and delete game records (title, genre, price, hours, status) so that store inventory and personal backlog live in one place.
-2. As a player with limited evening time, I can track games by estimated completion hours so that I avoid picking 100+ hour epics when I only have 2 hours free.
+1. As a player, I can browse, create, view, update, and delete game records (title, platform, status, hours played, rating) so that store inventory and personal backlog live in one place.
+2. As a player with limited evening time, I can track games by hours played and status so that I avoid picking 100+ hour epics when I only have 2 hours free.
 3. As a store visitor facing choice paralysis, I can input my current mood and session time into an AI assistant to get an objective, tailored game recommendation instead of browsing marketing-boosted titles.
 
 ## Data sketch
@@ -19,16 +19,15 @@ The main record is a **Game** entry.
 | Field | Type | Limits |
 |---|---|---|
 | `id` | integer | Primary key, autoincrement |
-| `title` | text | 1–150 characters, unique (case-insensitive) |
-| `genre` | text | 1–50 characters (e.g., Action, RPG, Roguelike, Puzzle) |
-| `price` | float | ≥ 0.0 (0.0 for Free-to-Play, default 0.0) |
-| `total_hours` | integer | 1–500 (estimated hours to beat main story) |
-| `user_rating` | integer | 1–100 (percentage score, default 75) |
+| `title` | text | 1–150 characters, unique per platform (case-insensitive) |
+| `platform` | text | 1–50 characters (e.g., PC, PlayStation, Xbox, Switch, default "PC") |
 | `status` | text | `backlog`, `playing`, `completed`, `dropped` (default `backlog`) |
+| `hours_played` | float | ≥ 0.0 (default 0.0) |
+| `rating` | integer | 1–10 (optional user rating) |
 
 ## The AI service
 
-- **Input:** available session hours tonight, player mood prompt in free text, budget/price limit, and candidate catalog games with their genre, `total_hours`, and `status`.
+- **Input:** available session hours tonight, player mood prompt in free text, platform, and candidate catalog games with their `hours_played` and `status`.
 - **Output (structured):** selected game title, suggested session goal (max 100 chars), and a one-sentence recommendation reason.
 - **Rules the code enforces, not the model:** every recommended game must strictly exist in the database (no invented games); session playtime fits within the player's available hours; game status transitions follow backend logic.
 - The AI service only proposes recommendations. It never touches the database; the backend validates and formats all queries before returning them to the frontend.
@@ -59,7 +58,7 @@ Then check that the server answers:
 
     curl http://localhost:8000/health
 
-Expected response: {"status":"ok"}. Interactive API docs: http://localhost:8000/docs.
+Expected response: {"status":"healthy"}. Interactive API docs: http://localhost:8000/docs.
 
 ### Docker container
 
@@ -90,8 +89,8 @@ Run code formatting and linter checks:
 - **Checks I ran:** 
   - Verified local test suite passes cleanly with `uv run pytest -v` (6/6 tests passing).
   - Executed `uv run ruff check .` and `uv run ruff format --check .` with zero errors.
-  - Verified live endpoints via `curl` (`/health`, duplicate conflict `409`, validation error `422`).
-  - Tested container build with `docker build` and verified the container responds on port 8000.
+  - Verified live endpoints via `curl` inside Docker (`/health` returning 200 with `{"status":"healthy"}`, duplicate conflict returning 409, 404 on missing game).
+  - Tested container build with `docker build` and verified non-root appuser permissions.
   - Confirmed `.gitignore` excludes `.venv`, database files, and caches.
 
 ## Open-source shortlist
