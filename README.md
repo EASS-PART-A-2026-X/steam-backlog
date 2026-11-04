@@ -65,4 +65,15 @@ Checked on 2026-10-26: official upstream repos, more than 10,000 stars, open-sou
 
 | Repository | Stars (date checked) | License | Why it fits me |
 |---|---|---|---|
-| [tiangolo/fastapi](https://github.com/tiangolo/fastapi) | 103,177 (2026-10-17) | MIT | Core HTTP API framework used throughout
+| [tiangolo/fastapi](https://github.com/tiangolo/fastapi) | 103,177 (2026-10-17) | MIT | Core HTTP API framework used throughout the backend in this course. |
+| [pydantic/pydantic](https://github.com/pydantic/pydantic) | 29,172 (2026-10-25) | MIT | Pydantic is part of the course stack and I use it for request and response schema validation in my backend. |
+
+## Open-source evidence
+
+Only merged PRs count. Each row is checked with `gh pr view <PR_URL> --json state,mergedAt,baseRefName,mergeCommit`.
+
+| # | Student (GitHub) | Official repository | License | Stars (date checked) | PR | Contribution | Merge evidence |
+|---|---|---|---|---|---|---|---|
+| 1 | Yuriyakubov | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
+| 2 | Yuriyakubov | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
+| 3 | Yuriyakubov | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
