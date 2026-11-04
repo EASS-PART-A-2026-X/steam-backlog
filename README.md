@@ -58,7 +58,7 @@ Then check that the server answers:
 
     curl http://localhost:8000/health
 
-Expected response: {"status":"healthy"}. Interactive API docs: http://localhost:8000/docs.
+Expected response: {"status":"ok"}. Interactive API docs: http://localhost:8000/docs.
 
 ### Docker container
 
