@@ -69,6 +69,8 @@ Build the production image:
 Run the container with persistent volume storage and non-root execution:
 
     docker run -d --name backend -p 8000:8000 -v backend-data:/app/data steam-backlog-backend
+And then
+
     curl http://localhost:8000/health
 
 ## How to test and lint
