@@ -49,3 +49,6 @@ pythonpath = ["."]
 
 [tool.ruff.lint]
 ignore = ["B008"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
