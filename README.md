@@ -64,7 +64,7 @@ Expected response: {"status":"ok"}. Interactive API docs: http://localhost:8000/
 
 Build the production image:
 
-    docker build -t steam-backlog-backend .
+    docker build -t steam-backlog-backend 
 
 Run the container with persistent volume storage and non-root execution:
 
