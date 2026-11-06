@@ -72,6 +72,7 @@ Run the container with persistent volume storage and non-root execution:
 Then check that the container answers:
 
     curl http://localhost:8000/health
+Expected response: {"status":"ok"}
 
 ## How to test and lint
 
