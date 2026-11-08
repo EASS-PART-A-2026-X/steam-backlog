@@ -111,6 +111,6 @@ Only merged PRs count. Each row is checked with `gh pr view <PR_URL> --json stat
 
 | # | Student (GitHub) | Official repository | License | Stars (date checked) | PR | Contribution | Merge evidence |
 |---|---|---|---|---|---|---|---|
-| 1 | Yuriyakubov | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
-| 2 | Yuriyakubov | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
-| 3 | Yuriyakubov | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
+| 1 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 55,300+ (2026-11-08) | [#25056](https://github.com/tldr-pages/tldr/pull/25056) | Add Hebrew translation for echo command | Merged |
+| 2 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 55,300+ (2026-11-08) | *Pending review* | Add new page for gitman (#25034) | *Awaiting merge* |
+| 3 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 55,300+ (2026-11-08) | *Pending review* | Add Hebrew translation for cd command (#25061) | *Awaiting merge* |
