@@ -110,7 +110,8 @@ Checked on 2026-11-04: official upstream repos, more than 10,000 stars, open-sou
 Only merged PRs count. Each row is checked with `gh pr view <PR_URL> --json state,mergedAt,baseRefName,mergeCommit`.
 
 | # | Student (GitHub) | Official repository | License | Stars (date checked) | PR | Contribution | Merge evidence |
-|---|---|---|---|---|---|---|---|
-| 1 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64,2k+ (2026-11-08) | [#25056](https://github.com/tldr-pages/tldr/pull/25056) | Add Hebrew translation for echo command | Merged |
-| 2 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64,2k+ (2026-11-08) | *Pending review* | Add new page for gitman (#25034) | *Awaiting merge* |
-| 3 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64,2k+ (2026-11-08) | *Pending review* | Add Hebrew translation for cd command (#25061) | *Awaiting merge* |
+|---|------------------|---------------------|---------|----------------------|----|--------------|----------------|
+| 1 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64.2k+ (2026-11-09) | [#25056](https://github.com/tldr-pages/tldr/pull/25056) | Add Hebrew translation for echo command | Merged |
+| 2 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64.2k+ (2026-11-09) | [#25034](https://github.com/tldr-pages/tldr/pull/25034) | Add new page for gitman | Merged |
+| 3 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64.2k+ (2026-11-09) | [#25061](https://github.com/tldr-pages/tldr/pull/25061) | Add Hebrew translation for cd command | Merged |
+| 4 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64.2k+ (2026-11-09) | [#25062](https://github.com/tldr-pages/tldr/pull/25062) | Add Hebrew translation for cat command | Merged |
