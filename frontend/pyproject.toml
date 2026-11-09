@@ -1,0 +1,29 @@
+[project]
+name = "steam-backlog-frontend"
+version = "0.1.0"
+description = "Streamlit frontend for Steam Smart Store & Discovery"
+requires-python = ">=3.12"
+dependencies = [
+    "streamlit>=1.38.0",
+    "httpx>=0.27.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.6.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

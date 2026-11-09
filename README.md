@@ -64,27 +64,55 @@ The frontend never talks to the database or to the AI service directly.
 
 ## Configuration
 
-The backend reads configuration from environment variables or a `.env` file (see `.env.example`):
+The services read configuration from environment variables or `.env` files (see `backend/.env.example` and `frontend/.env.example`):
 
-- `DATABASE_URL`: SQLite connection string (defaults to `sqlite:///data/steam_backlog.db`).
+- `DATABASE_URL` (backend): SQLite connection string (defaults to `sqlite:///data/steam_backlog.db`).
+- `BACKEND_URL` (frontend): HTTP base URL of the backend API (defaults to `http://127.0.0.1:8000` for local runs and `http://backend:8000` inside Docker Compose).
 
 ## How to run
 
+### Full stack with Docker Compose (recommended)
+
+From the repository root, build and start both `backend` and `frontend`:
+
+    docker compose up -d --build
+
+Check that the containers are running, healthy, and executing as non-root `appuser` (`uid=10001`):
+
+    docker compose ps
+    curl http://127.0.0.1:8000/health
+    docker exec steam-backend id
+    docker exec steam-frontend id
+
+Open the Streamlit UI in your browser at: http://localhost:8501 (Interactive API docs: http://localhost:8000/docs).
+
+Stop the stack when done:
+
+    docker compose down
+
 ### Local development
 
-From the backend directory:
+Start the backend from `backend/`:
 
     cd backend
     uv sync
     uv run fastapi dev app/main.py
 
-Then check that the server answers:
+Check that the backend answers:
 
     curl http://localhost:8000/health
 
 Expected response: `{"status":"ok"}`. Interactive API docs: http://localhost:8000/docs.
 
-### Docker container
+In a second terminal, start the Streamlit frontend from `frontend/`:
+
+    cd frontend
+    uv sync
+    uv run streamlit run app.py
+
+Open http://localhost:8501 in your browser.
+
+### Standalone Docker container (backend)
 
 Build the production image:
 
@@ -108,18 +136,23 @@ Stop and remove the container when done:
 
 ## How to test and lint
 
-Run automated unit tests (using isolated in-memory SQLite):
+Run automated backend unit tests (using isolated in-memory SQLite) and Ruff checks:
 
+    cd backend
     uv run pytest -v
+    uv run ruff check .
+    uv run ruff format --check .
 
-Run code formatting and linter checks:
+Run automated frontend UI tests (using Streamlit `AppTest` with mocked `httpx`) and Ruff checks:
 
+    cd frontend
+    uv run pytest -v
     uv run ruff check .
     uv run ruff format --check .
 
 ### Testing strategy and input partitions
 
-Automated tests in `backend/tests/test_games.py` use an isolated in-memory SQLite database (`sqlite://` with `StaticPool`) injected via `app.dependency_overrides[get_session]`, ensuring tests never touch the development database file and run independently in any order.
+Automated backend tests in `backend/tests/test_games.py` use an isolated in-memory SQLite database (`sqlite://` with `StaticPool`) injected via `app.dependency_overrides[get_session]`, ensuring tests never touch the development database file and run independently in any order. Frontend tests in `frontend/tests/test_app.py` use Streamlit `AppTest` with `unittest.mock.patch` on `httpx.get` to verify both online rendering and graceful offline handling without requiring a live backend.
 
 - **`title` partitions:** valid string (`1..150` chars, trimmed), empty/whitespace-only string (`422`), >150 chars (`422`), duplicate title on the same platform with different casing (`409`).
 - **`status` partitions:** valid enum values (`backlog`, `playing`, `completed`, `dropped`), omitted (defaults to `backlog`), unknown status string (`422`).
@@ -130,12 +163,12 @@ Automated tests in `backend/tests/test_games.py` use an isolated in-memory SQLit
 ## AI use
 
 - **Tools:** Claude / ChatGPT as a coding assistant.
-- **Help received:** project scaffolding (`uv init`, `uv add`), SQLModel models with Pydantic validation, `/health` and CRUD endpoints, handling in-memory SQLite isolation with `StaticPool` in unit tests, Dockerfile non-root configuration, and drafting documentation.
+- **Help received:** project scaffolding (`uv init`, `uv add`), SQLModel models with Pydantic validation, `/health` and CRUD endpoints, handling in-memory SQLite isolation with `StaticPool` in unit tests, Streamlit UI with `httpx` and `AppTest` tests, Dockerfile non-root configuration, Docker Compose orchestration, and drafting documentation.
 - **Checks I ran:**
-  - Verified local test suite passes cleanly with `uv run pytest -v` (6/6 tests passing).
-  - Executed `uv run ruff check .` and `uv run ruff format --check .` with zero errors.
+  - Verified local backend test suite passes cleanly with `uv run pytest -v` (6/6 tests passing) and frontend test suite passes (`2/2` tests passing).
+  - Executed `uv run ruff check .` and `uv run ruff format --check .` in both `backend/` and `frontend/` with zero errors.
   - Verified live endpoints via `curl` inside Docker (`/health` returning 200 with `{"status":"ok"}`, duplicate conflict returning 409, 404 on missing game).
-  - Tested container build with `docker build` and verified non-root appuser permissions.
+  - Tested multi-container build with `docker compose up -d --build` and verified non-root `appuser` (`uid=10001`) permissions in both containers.
   - Confirmed `.gitignore` excludes `.venv`, database files, and caches.
 
 ## Open-source shortlist
