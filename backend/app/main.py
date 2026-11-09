@@ -68,6 +68,7 @@ def read_game(game_id: int, session: Session = Depends(get_session)):
     return game
 
 
+@app.patch("/games/{game_id}", response_model=Game)
 @app.put("/games/{game_id}", response_model=Game)
 def update_game(
     game_id: int, game_update: GameUpdate, session: Session = Depends(get_session)
