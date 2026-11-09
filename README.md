@@ -34,11 +34,33 @@ The main record is a **Game** entry.
 
 ## Data flow
 
-Browser ---> Frontend (:8501) ---> Backend (:8000) ---> AI service (:8001)
-                                       |
-                                       +---> Database (only the backend reads and writes it)
+    Browser ---> Frontend (:8501) ---> Backend (:8000) ---> AI service (:8001)
+                                              |
+                                              +---> Database (only the backend reads and writes it)
 
 The frontend never talks to the database or to the AI service directly.
+
+## API endpoints and predicted request behavior
+
+| Endpoint | Method | Purpose | Success status | Error statuses |
+|---|---|---|---|---|
+| `/health` | `GET` | Liveness check | `200 OK` (`{"status":"ok"}`) | — |
+| `/games` | `POST` | Create a new game record | `201 Created` | `409 Conflict` (duplicate title on same platform), `422 Unprocessable Entity` (validation failure) |
+| `/games` | `GET` | List all games (optional `status`, `platform` filters) | `200 OK` | `422 Unprocessable Entity` (invalid query filter) |
+| `/games/{game_id}` | `GET` | Fetch a single game by ID | `200 OK` | `404 Not Found` |
+| `/games/{game_id}` | `PATCH` | Partially update a game record | `200 OK` | `404 Not Found`, `409 Conflict`, `422 Unprocessable Entity` |
+| `/games/{game_id}` | `DELETE` | Delete a game record by ID | `204 No Content` | `404 Not Found` |
+
+### Six predicted requests (happy and broken paths)
+
+| # | Request | Input payload / URL | Expected status | FastAPI stage (1–5) | Why |
+|---|---|---|---|---|---|
+| 1 | `POST /games` (happy) | `{"title": "Hades", "platform": "PC", "status": "playing", "hours_played": 24.5, "rating": 9}` | `201 Created` | Stage 5 (Response serialization) | Valid schema, unique title+platform, stored in SQLite and serialized via `GamePublic`. |
+| 2 | `GET /games` (happy) | `GET /games?status=playing` | `200 OK` | Stage 5 (Response serialization) | Valid enum query filter; handler queries SQLite and returns matching list. |
+| 3 | `POST /games` (broken: empty title) | `{"title": "", "platform": "PC"}` | `422 Unprocessable Entity` | Stage 2 (Pydantic request validation) | Rejected by `Field(min_length=1)` before the route handler runs; database is untouched. |
+| 4 | `POST /games` (broken: rating out of range) | `{"title": "Celeste", "rating": 15}` | `422 Unprocessable Entity` | Stage 2 (Pydantic request validation) | Rejected by `Field(ge=1, le=10)` during body validation before reaching the handler. |
+| 5 | `POST /games` (broken: duplicate title on platform) | `{"title": "hades", "platform": "pc"}` (when `"Hades"` on `"PC"` exists) | `409 Conflict` | Stage 4 (Route handler / business rule) | Passes Pydantic validation, but handler detects case-insensitive duplicate in DB and raises `HTTPException(409)`. |
+| 6 | `GET /games/99999` (broken: missing ID) | `GET /games/99999` | `404 Not Found` | Stage 4 (Route handler / DB lookup) | Path integer is valid (`Stage 2`), `session.get(Game, 99999)` returns `None`, handler raises `HTTPException(404)`. |
 
 ## Configuration
 
@@ -52,27 +74,37 @@ The backend reads configuration from environment variables or a `.env` file (see
 
 From the backend directory:
 
+    cd backend
+    uv sync
     uv run fastapi dev app/main.py
 
 Then check that the server answers:
 
     curl http://localhost:8000/health
 
-Expected response: {"status":"ok"}. Interactive API docs: http://localhost:8000/docs.
+Expected response: `{"status":"ok"}`. Interactive API docs: http://localhost:8000/docs.
 
 ### Docker container
 
 Build the production image:
 
+    cd backend
     docker build -t steam-backlog-backend .
 
 Run the container with persistent volume storage and non-root execution:
 
     docker run -d --name backend -p 8000:8000 -v backend-data:/app/data steam-backlog-backend
-Then check that the container answers:
+
+Then check that the container answers and runs as non-root `appuser`:
 
     curl http://localhost:8000/health
-Expected response: {"status":"ok"}
+    docker exec backend id
+
+Expected response: `{"status":"ok"}`.
+
+Stop and remove the container when done:
+
+    docker stop backend && docker rm backend
 
 ## How to test and lint
 
@@ -85,25 +117,34 @@ Run code formatting and linter checks:
     uv run ruff check .
     uv run ruff format --check .
 
+### Testing strategy and input partitions
+
+Automated tests in `backend/tests/test_games.py` use an isolated in-memory SQLite database (`sqlite://` with `StaticPool`) injected via `app.dependency_overrides[get_session]`, ensuring tests never touch the development database file and run independently in any order.
+
+- **`title` partitions:** valid string (`1..150` chars, trimmed), empty/whitespace-only string (`422`), >150 chars (`422`), duplicate title on the same platform with different casing (`409`).
+- **`status` partitions:** valid enum values (`backlog`, `playing`, `completed`, `dropped`), omitted (defaults to `backlog`), unknown status string (`422`).
+- **`hours_played` partitions:** `0.0` boundary (valid default), positive float (`24.5`), negative number (`-1.0` -> `422`).
+- **`rating` partitions:** `None` (optional), boundaries `1` and `10` (valid), `< 1` or `> 10` (`0`, `11` -> `422`).
+- **ID lookup & lifecycle (`GET`, `PATCH`, `DELETE`):** existing ID (`200` / `204`), non-existent ID (`404`), and verifying a deleted ID returns `404` on subsequent `GET`.
+
 ## AI use
 
 - **Tools:** Claude / ChatGPT as a coding assistant.
 - **Help received:** project scaffolding (`uv init`, `uv add`), SQLModel models with Pydantic validation, `/health` and CRUD endpoints, handling in-memory SQLite isolation with `StaticPool` in unit tests, Dockerfile non-root configuration, and drafting documentation.
-- **Checks I ran:** 
+- **Checks I ran:**
   - Verified local test suite passes cleanly with `uv run pytest -v` (6/6 tests passing).
   - Executed `uv run ruff check .` and `uv run ruff format --check .` with zero errors.
-  - Verified live endpoints via `curl` inside Docker (`/health` returning 200 with `{"status":"healthy"}`, duplicate conflict returning 409, 404 on missing game).
+  - Verified live endpoints via `curl` inside Docker (`/health` returning 200 with `{"status":"ok"}`, duplicate conflict returning 409, 404 on missing game).
   - Tested container build with `docker build` and verified non-root appuser permissions.
   - Confirmed `.gitignore` excludes `.venv`, database files, and caches.
 
 ## Open-source shortlist
 
-Checked on 2026-11-04: official upstream repos, more than 10,000 stars, open-source license, and maintainers who merge PRs from outside contributors.
+Checked on 2026-11-09: official upstream repos, more than 10,000 stars, open-source license, and maintainers who merge PRs from outside contributors.
 
-| Repository | Stars (date checked) | License | Why it fits me |
-|---|---|---|---|
-| tiangolo/fastapi | 103,177 (2026-11-04) | MIT | Core HTTP API framework used throughout the backend in this course. |
-| pydantic/pydantic | 29,172 (2026-11-04) | MIT | Pydantic is part of the course stack and used for request and response schema validation in my backend. |
+| Repository | Stars (date checked) | License | CONTRIBUTING | Why it fits me & observed review norms |
+|---|---|---|---|---|
+| [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | 64.2k+ (2026-11-09) | [MIT](https://github.com/tldr-pages/tldr/blob/main/LICENSE.md) | [CONTRIBUTING.md](https://github.com/tldr-pages/tldr/blob/main/CONTRIBUTING.md) | Community-maintained CLI cheatsheets used daily in terminal workflows. Review norms: strict `tldr-lint` CI checks (max 8 examples, imperative mood starting with verbs like `List`, `{{placeholder}}` syntax, exact header matching) and requires 2 maintainer approvals before merge. |
 
 ## Open-source evidence
 
@@ -111,7 +152,7 @@ Only merged PRs count. Each row is checked with `gh pr view <PR_URL> --json stat
 
 | # | Student (GitHub) | Official repository | License | Stars (date checked) | PR | Contribution | Merge evidence |
 |---|------------------|---------------------|---------|----------------------|----|--------------|----------------|
-| 1 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64.2k+ (2026-11-09) | [#25056](https://github.com/tldr-pages/tldr/pull/25056) | Add Hebrew translation for echo command | Merged |
-| 2 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64.2k+ (2026-11-09) | [#25034](https://github.com/tldr-pages/tldr/pull/25034) | Add new page for gitman | Merged |
-| 3 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64.2k+ (2026-11-09) | [#25061](https://github.com/tldr-pages/tldr/pull/25061) | Add Hebrew translation for cd command | Merged |
-| 4 | YuriYakubov | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | MIT | 64.2k+ (2026-11-09) | [#25062](https://github.com/tldr-pages/tldr/pull/25062) | Add Hebrew translation for cat command | Merged |
+| 1 | Yuri Yakubov (`YuriYakubov`) | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | [MIT](https://github.com/tldr-pages/tldr/blob/main/LICENSE.md) | 64.2k+ (2026-11-09) | [#25056](https://github.com/tldr-pages/tldr/pull/25056) | Add Hebrew translation for echo command | Merged (`main`) — [pages.he/common/echo.md](https://github.com/tldr-pages/tldr/blob/main/pages.he/common/echo.md) |
+| 2 | Yuri Yakubov (`YuriYakubov`) | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | [MIT](https://github.com/tldr-pages/tldr/blob/main/LICENSE.md) | 64.2k+ (2026-11-09) | [#25034](https://github.com/tldr-pages/tldr/pull/25034) | Add new page for gitman | Merged (`main`) — [pages/common/gitman.md](https://github.com/tldr-pages/tldr/blob/main/pages/common/gitman.md) |
+| 3 | Yuri Yakubov (`YuriYakubov`) | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | [MIT](https://github.com/tldr-pages/tldr/blob/main/LICENSE.md) | 64.2k+ (2026-11-09) | [#25061](https://github.com/tldr-pages/tldr/pull/25061) | Add Hebrew translation for cd command | Merged (`main`) — [pages.he/common/cd.md](https://github.com/tldr-pages/tldr/blob/main/pages.he/common/cd.md) |
+| 4 | Yuri Yakubov (`YuriYakubov`) | [tldr-pages/tldr](https://github.com/tldr-pages/tldr) | [MIT](https://github.com/tldr-pages/tldr/blob/main/LICENSE.md) | 64.2k+ (2026-11-09) | [#25062](https://github.com/tldr-pages/tldr/pull/25062) | Add Hebrew translation for cat command | Merged (`main`) — [pages.he/common/cat.md](https://github.com/tldr-pages/tldr/blob/main/pages.he/common/cat.md) |
