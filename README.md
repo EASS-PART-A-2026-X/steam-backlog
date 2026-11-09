@@ -48,7 +48,7 @@ The frontend never talks to the database or to the AI service directly.
 | `/games` | `POST` | Create a new game record | `201 Created` | `409 Conflict` (duplicate title on same platform), `422 Unprocessable Entity` (validation failure) |
 | `/games` | `GET` | List all games (optional `status`, `platform` filters) | `200 OK` | `422 Unprocessable Entity` (invalid query filter) |
 | `/games/{game_id}` | `GET` | Fetch a single game by ID | `200 OK` | `404 Not Found` |
-| `/games/{game_id}` | `PATCH` | Partially update a game record | `200 OK` | `404 Not Found`, `409 Conflict`, `422 Unprocessable Entity` |
+| `/games/{game_id}` | `PATCH` / `PUT` | Partially update a game record | `200 OK` | `404 Not Found`, `409 Conflict`, `422 Unprocessable Entity` |
 | `/games/{game_id}` | `DELETE` | Delete a game record by ID | `204 No Content` | `404 Not Found` |
 
 ### Six predicted requests (happy and broken paths)
@@ -64,57 +64,39 @@ The frontend never talks to the database or to the AI service directly.
 
 ## Configuration
 
-The services read configuration from environment variables or `.env` files (see `backend/.env.example` and `frontend/.env.example`):
+### Backend configuration
 
-- `DATABASE_URL` (backend): SQLite connection string (defaults to `sqlite:///data/steam_backlog.db`).
-- `BACKEND_URL` (frontend): HTTP base URL of the backend API (defaults to `http://127.0.0.1:8000` for local runs and `http://backend:8000` inside Docker Compose).
+The backend reads configuration from environment variables or a `.env` file (see `backend/.env.example`):
+
+- `DATABASE_URL`: SQLite connection string (defaults to `sqlite:///data/steam_backlog.db`).
+
+### Frontend configuration
+
+The frontend reads configuration from environment variables or a `.env` file (see `frontend/.env.example`):
+
+- `BACKEND_URL`: Base HTTP URL of the backend service (defaults to `http://127.0.0.1:8000` for local runs, or `http://backend:8000` within Docker Compose).
 
 ## How to run
 
-### Full stack with Docker Compose (recommended)
+### Backend (EX1)
 
-From the repository root, build and start both `backend` and `frontend`:
+#### Local development
 
-    docker compose up -d --build
-
-Check that the containers are running, healthy, and executing as non-root `appuser` (`uid=10001`):
-
-    docker compose ps
-    curl http://127.0.0.1:8000/health
-    docker exec steam-backend id
-    docker exec steam-frontend id
-
-Open the Streamlit UI in your browser at: http://localhost:8501 (Interactive API docs: http://localhost:8000/docs).
-
-Stop the stack when done:
-
-    docker compose down
-
-### Local development
-
-Start the backend from `backend/`:
+From the `backend/` directory:
 
     cd backend
     uv sync
     uv run fastapi dev app/main.py
 
-Check that the backend answers:
+Then check that the server answers:
 
     curl http://localhost:8000/health
 
 Expected response: `{"status":"ok"}`. Interactive API docs: http://localhost:8000/docs.
 
-In a second terminal, start the Streamlit frontend from `frontend/`:
+#### Standalone Docker container
 
-    cd frontend
-    uv sync
-    uv run streamlit run app.py
-
-Open http://localhost:8501 in your browser.
-
-### Standalone Docker container (backend)
-
-Build the production image:
+From the `backend/` directory, build the production image:
 
     cd backend
     docker build -t steam-backlog-backend .
@@ -134,16 +116,74 @@ Stop and remove the container when done:
 
     docker stop backend && docker rm backend
 
+---
+
+### Frontend (EX2)
+
+#### Local development
+
+From the `frontend/` directory (make sure the backend is running first on port 8000):
+
+    cd frontend
+    uv sync
+    uv run streamlit run app.py
+
+Open http://localhost:8501 in your browser.
+
+#### Standalone Docker container
+
+From the `frontend/` directory, build the production image:
+
+    cd frontend
+    docker build -t steam-backlog-frontend .
+
+Run the container with non-root execution:
+
+    docker run -d --name frontend -p 8501:8501 -e BACKEND_URL=http://host.docker.internal:8000 steam-backlog-frontend
+
+Check that the container answers and runs as non-root `appuser`:
+
+    docker exec frontend id
+
+Stop and remove the container when done:
+
+    docker stop frontend && docker rm frontend
+
+---
+
+### Full stack (Docker Compose)
+
+From the repository root, build and start both services together:
+
+    docker compose up -d --build
+
+Check status and non-root execution for both containers:
+
+    docker compose ps
+    curl http://127.0.0.1:8000/health
+    docker exec steam-backend id
+    docker exec steam-frontend id
+
+Open the application at: http://localhost:8501
+
+Stop the full stack when done:
+
+    docker compose down
+
 ## How to test and lint
 
-Run automated backend unit tests (using isolated in-memory SQLite) and Ruff checks:
+### Backend tests and linting (EX1)
+
+From the `backend/` directory:
 
     cd backend
     uv run pytest -v
     uv run ruff check .
     uv run ruff format --check .
 
-Run automated frontend UI tests (using Streamlit `AppTest` with mocked `httpx`) and Ruff checks:
+### Frontend tests and linting (EX2)
+
+From the `frontend/` directory:
 
     cd frontend
     uv run pytest -v
@@ -152,13 +192,13 @@ Run automated frontend UI tests (using Streamlit `AppTest` with mocked `httpx`) 
 
 ### Testing strategy and input partitions
 
-Automated backend tests in `backend/tests/test_games.py` use an isolated in-memory SQLite database (`sqlite://` with `StaticPool`) injected via `app.dependency_overrides[get_session]`, ensuring tests never touch the development database file and run independently in any order. Frontend tests in `frontend/tests/test_app.py` use Streamlit `AppTest` with `unittest.mock.patch` on `httpx.get` to verify both online rendering and graceful offline handling without requiring a live backend.
-
-- **`title` partitions:** valid string (`1..150` chars, trimmed), empty/whitespace-only string (`422`), >150 chars (`422`), duplicate title on the same platform with different casing (`409`).
-- **`status` partitions:** valid enum values (`backlog`, `playing`, `completed`, `dropped`), omitted (defaults to `backlog`), unknown status string (`422`).
-- **`hours_played` partitions:** `0.0` boundary (valid default), positive float (`24.5`), negative number (`-1.0` -> `422`).
-- **`rating` partitions:** `None` (optional), boundaries `1` and `10` (valid), `< 1` or `> 10` (`0`, `11` -> `422`).
-- **ID lookup & lifecycle (`GET`, `PATCH`, `DELETE`):** existing ID (`200` / `204`), non-existent ID (`404`), and verifying a deleted ID returns `404` on subsequent `GET`.
+- **Backend tests (`backend/tests/test_games.py`):** uses an isolated in-memory SQLite database (`sqlite://` with `StaticPool`) injected via `app.dependency_overrides[get_session]`, ensuring tests never touch the development database file and run independently in any order.
+  - **`title` partitions:** valid string (`1..150` chars, trimmed), empty/whitespace-only string (`422`), >150 chars (`422`), duplicate title on the same platform with different casing (`409`).
+  - **`status` partitions:** valid enum values (`backlog`, `playing`, `completed`, `dropped`), omitted (defaults to `backlog`), unknown status string (`422`).
+  - **`hours_played` partitions:** `0.0` boundary (valid default), positive float (`24.5`), negative number (`-1.0` -> `422`).
+  - **`rating` partitions:** `None` (optional), boundaries `1` and `10` (valid), `< 1` or `> 10` (`0`, `11` -> `422`).
+  - **ID lookup & lifecycle (`GET`, `PATCH`/`PUT`, `DELETE`):** existing ID (`200` / `204`), non-existent ID (`404`), and verifying a deleted ID returns `404` on subsequent `GET`.
+- **Frontend tests (`frontend/tests/test_app.py`):** uses Streamlit `AppTest` with mocked `httpx.get` calls to verify that the UI renders catalog items and system health status when the backend is online, and displays graceful, non-crashing alerts when the backend is offline.
 
 ## AI use
 
@@ -168,7 +208,7 @@ Automated backend tests in `backend/tests/test_games.py` use an isolated in-memo
   - Verified local backend test suite passes cleanly with `uv run pytest -v` (6/6 tests passing) and frontend test suite passes (`2/2` tests passing).
   - Executed `uv run ruff check .` and `uv run ruff format --check .` in both `backend/` and `frontend/` with zero errors.
   - Verified live endpoints via `curl` inside Docker (`/health` returning 200 with `{"status":"ok"}`, duplicate conflict returning 409, 404 on missing game).
-  - Tested multi-container build with `docker compose up -d --build` and verified non-root `appuser` (`uid=10001`) permissions in both containers.
+  - Tested container build with `docker build` and verified non-root appuser permissions in both `steam-backend` and `steam-frontend`.
   - Confirmed `.gitignore` excludes `.venv`, database files, and caches.
 
 ## Open-source shortlist
