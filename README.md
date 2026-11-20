@@ -190,6 +190,12 @@ From the `frontend/` directory:
     uv run ruff check .
     uv run ruff format --check .
 
+Run the automated browser end-to-end test (Playwright) against the running Docker Compose stack:
+
+    cd frontend
+    uv run playwright install --with-deps chromium
+    uv run pytest e2e --base-url http://localhost:8501 -v
+
 ### Testing strategy and input partitions
 
 - **Backend tests (`backend/tests/test_games.py`):** uses an isolated in-memory SQLite database (`sqlite://` with `StaticPool`) injected via `app.dependency_overrides[get_session]`, ensuring tests never touch the development database file and run independently in any order.
@@ -198,14 +204,14 @@ From the `frontend/` directory:
   - **`hours_played` partitions:** `0.0` boundary (valid default), positive float (`24.5`), negative number (`-1.0` -> `422`).
   - **`rating` partitions:** `None` (optional), boundaries `1` and `10` (valid), `< 1` or `> 10` (`0`, `11` -> `422`).
   - **ID lookup & lifecycle (`GET`, `PATCH`/`PUT`, `DELETE`):** existing ID (`200` / `204`), non-existent ID (`404`), and verifying a deleted ID returns `404` on subsequent `GET`.
-- **Frontend tests (`frontend/tests/test_app.py`):** uses Streamlit `AppTest` with mocked `httpx.get` calls to verify that the UI renders catalog items and system health status when the backend is online, and displays graceful, non-crashing alerts when the backend is offline.
+- **Frontend tests (`frontend/tests/test_app.py`, `frontend/tests/test_boundary.py`, `frontend/e2e/test_e2e.py`):** isolates all HTTP calls in `frontend/api.py` (enforced by `test_boundary.py`), runs 6 `AppTest` + `respx` scenarios (empty state, offline backend, exact JSON payload on create, plain-language `422` validation errors, lost reply after write, and edit/delete flows), plus a live Playwright browser E2E test that creates a unique game, reloads the page to confirm SQLite persistence, and deletes it.
 
 ## AI use
 
 - **Tools:** Claude / ChatGPT as a coding assistant.
 - **Help received:** project scaffolding (`uv init`, `uv add`), SQLModel models with Pydantic validation, `/health` and CRUD endpoints, handling in-memory SQLite isolation with `StaticPool` in unit tests, Streamlit UI with `httpx` and `AppTest` tests, Dockerfile non-root configuration, Docker Compose orchestration, and drafting documentation.
 - **Checks I ran:**
-  - Verified local backend test suite passes cleanly with `uv run pytest -v` (6/6 tests passing) and frontend test suite passes (`2/2` tests passing).
+  - Verified local backend test suite passes cleanly with `uv run pytest -v` (6/6 tests passing) and frontend test suite passes (`7/7` unit/boundary tests and `1/1` Playwright E2E flow passing).
   - Executed `uv run ruff check .` and `uv run ruff format --check .` in both `backend/` and `frontend/` with zero errors.
   - Verified live endpoints via `curl` inside Docker (`/health` returning 200 with `{"status":"ok"}`, duplicate conflict returning 409, 404 on missing game).
   - Tested container build with `docker build` and verified non-root appuser permissions in both `steam-backend` and `steam-frontend`.
