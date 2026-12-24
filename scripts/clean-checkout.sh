@@ -2,6 +2,7 @@
 set -euo pipefail
 
 echo "=== Starting 3-service stack ==="
+docker compose down -v --remove-orphans
 docker compose up --build --wait
 trap 'docker compose down -v' EXIT
 
