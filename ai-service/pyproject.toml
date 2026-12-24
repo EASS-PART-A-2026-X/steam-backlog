@@ -1,0 +1,26 @@
+[project]
+name = "ai-service"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.168.4",
+    "pydantic-ai-slim[anthropic,google,openai]>=2.57,<3",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.2",
+    "pydantic-evals>=2.84.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+filterwarnings = ["error"]
+
+[tool.fastapi]
+entrypoint = "app.main:app"

@@ -3,6 +3,14 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from sqlmodel import Session, col, select
 
+from app.ai_client import (
+    AIClient,
+    AIServiceBadOutput,
+    AIServiceUnavailable,
+    Recommendation,
+    RecommendInput,
+    get_ai_client,
+)
 from app.database import create_db_and_tables, get_session
 from app.models import Game, GameCreate, GameStatus, GameUpdate
 
@@ -35,6 +43,8 @@ def create_game(game: GameCreate, session: Session = Depends(get_session)):
         )
 
     db_game = Game.model_validate(game)
+    if db_game.status == GameStatus.BACKLOG:
+        db_game.hours_played = 0.0
     session.add(db_game)
     session.commit()
     session.refresh(db_game)
@@ -56,6 +66,51 @@ def read_games(
         query = query.where(Game.platform == platform)
     games = session.exec(query.offset(offset).limit(limit)).all()
     return games
+
+
+@app.post("/games/recommend", response_model=Recommendation)
+def recommend_game(
+    req: RecommendInput,
+    session: Session = Depends(get_session),
+    ai_client: AIClient = Depends(get_ai_client),
+):
+    games = session.exec(select(Game).limit(100)).all()
+    if not games:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Add at least one game to your backlog before asking for a recommendation.",
+        )
+
+    snapshots = [
+        {
+            "title": g.title,
+            "platform": g.platform,
+            "genre": g.genre,
+            "status": g.status.value,
+            "hours_played": g.hours_played,
+            "estimated_hours": g.estimated_hours,
+            "rating": g.rating,
+        }
+        for g in games
+    ]
+    try:
+        return ai_client.recommend(
+            mood=req.mood,
+            available_minutes=req.available_minutes,
+            games=snapshots,
+            play_preference=req.play_preference,
+            priority=req.priority,
+        )
+    except AIServiceUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI service unavailable",
+        ) from exc
+    except AIServiceBadOutput as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="AI service returned invalid output",
+        ) from exc
 
 
 @app.get("/games/{game_id}", response_model=Game)
@@ -81,6 +136,8 @@ def update_game(
 
     game_data = game_update.model_dump(exclude_unset=True)
     db_game.sqlmodel_update(game_data)
+    if db_game.status == GameStatus.BACKLOG:
+        db_game.hours_played = 0.0
     session.add(db_game)
     session.commit()
     session.refresh(db_game)

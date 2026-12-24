@@ -1,0 +1,351 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Steam Backlog AI Service",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health Check",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Check Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recommend": {
+      "post": {
+        "summary": "Recommend Game",
+        "operationId": "recommend_game_recommend_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AlternativePick": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Title",
+            "description": "Exact title from the user list."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reason",
+            "description": "Why this game also fits."
+          },
+          "session_plan": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Session Plan",
+            "description": "What to do in this session."
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "reason",
+          "session_plan",
+          "confidence"
+        ],
+        "title": "AlternativePick",
+        "description": "Details for an additional matching game recommendation."
+      },
+      "GameSnapshot": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Platform"
+          },
+          "genre": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Genre",
+            "default": "Other"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "playing",
+              "completed",
+              "dropped"
+            ],
+            "title": "Status"
+          },
+          "hours_played": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Hours Played"
+          },
+          "estimated_hours": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Estimated Hours",
+            "default": 10.0
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "platform",
+          "status",
+          "hours_played"
+        ],
+        "title": "GameSnapshot"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "RecommendRequest": {
+        "properties": {
+          "mood": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Mood",
+            "description": "What kind of game or experience the user feels like playing."
+          },
+          "available_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 10.0,
+            "title": "Available Minutes",
+            "description": "Available play session duration in minutes.",
+            "default": 60
+          },
+          "games": {
+            "items": {
+              "$ref": "#/components/schemas/GameSnapshot"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Games",
+            "description": "Games currently in the user's backlog."
+          },
+          "play_preference": {
+            "type": "string",
+            "enum": [
+              "all",
+              "continue",
+              "new"
+            ],
+            "title": "Play Preference",
+            "description": "Whether to pick from all active games, only playing, or only backlog.",
+            "default": "all"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "new"
+            ],
+            "title": "Priority",
+            "description": "Tie-breaker priority when play_preference is all.",
+            "default": "continue"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mood",
+          "games"
+        ],
+        "title": "RecommendRequest"
+      },
+      "RecommendResponse": {
+        "properties": {
+          "recommended_title": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Recommended Title",
+            "description": "Exact title of one game from the user's provided list."
+          },
+          "session_category": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "standard",
+              "marathon"
+            ],
+            "title": "Session Category",
+            "description": "Session length category: quick (<45m), standard (45-120m), or marathon (>120m)."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reason",
+            "description": "Short explanation of why this game matches the user's mood and time."
+          },
+          "session_plan": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Session Plan",
+            "description": "Concrete suggestion for what to focus on during this play session."
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "description": "Confidence score between 0.0 and 1.0."
+          },
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alternatives",
+            "description": "Up to 2 additional matching game titles from the user list."
+          },
+          "alternative_details": {
+            "items": {
+              "$ref": "#/components/schemas/AlternativePick"
+            },
+            "type": "array",
+            "title": "Alternative Details",
+            "description": "Structured cards for up to 2 additional matching games."
+          }
+        },
+        "type": "object",
+        "required": [
+          "recommended_title",
+          "session_category",
+          "reason",
+          "session_plan",
+          "confidence"
+        ],
+        "title": "RecommendResponse",
+        "description": "Structured recommendation picking one game from the user's backlog."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

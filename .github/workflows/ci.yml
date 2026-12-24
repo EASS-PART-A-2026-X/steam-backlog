@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, ai-service, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.13.1"
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint with ruff
+        run: uv run ruff check .
+      - name: Check formatting with ruff
+        run: uv run ruff format --check .
+      - name: Run pytest
+        env:
+          AI_MODEL: test
+          PYDANTIC_AI_NO_BANNER: "1"
+        run: uv run pytest -v
+
+  compose:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and start stack
+        run: docker compose up --build --wait
+      - name: Smoke check endpoints
+        run: |
+          docker compose ps
+          curl -sf http://127.0.0.1:8000/health
+          curl -sf http://127.0.0.1:8501/_stcore/health
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
+
+  audit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, ai-service, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.13.1"
+      - name: Dependency audit (advisory)
+        run: uv audit --locked --preview-features audit-command

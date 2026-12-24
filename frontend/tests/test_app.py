@@ -44,8 +44,10 @@ def test_add_game_sends_exact_json_and_shows_notice():
                 "id": 1,
                 "title": "Hades II",
                 "platform": "PC",
+                "genre": "Action",
                 "status": "backlog",
                 "hours_played": 0.0,
+                "estimated_hours": 10.0,
                 "rating": None,
             },
         )
@@ -62,8 +64,10 @@ def test_add_game_sends_exact_json_and_shows_notice():
     assert sent == {
         "title": "Hades II",
         "platform": "PC",
+        "genre": "Other",
         "status": "backlog",
         "hours_played": 0.0,
+        "estimated_hours": 10.0,
         "rating": None,
     }
     assert any("Added 'Hades II'" in s.value for s in at.success)
@@ -117,8 +121,10 @@ def test_list_edit_and_delete_game():
         "id": 1,
         "title": "Portal 2",
         "platform": "PC",
+        "genre": "Puzzle",
         "status": "completed",
         "hours_played": 12.0,
+        "estimated_hours": 12.0,
         "rating": 10,
     }
     respx.get(f"{BASE_URL}/health").mock(return_value=httpx.Response(200, json={"status": "ok"}))

@@ -21,8 +21,10 @@ The main record is a **Game** entry.
 | `id` | integer | Primary key, autoincrement |
 | `title` | text | 1–150 characters, unique per platform (case-insensitive) |
 | `platform` | text | 1–50 characters (e.g., PC, PlayStation, Xbox, Switch, default "PC") |
+| `genre` | text | Comma-separated genres (default `"Other"`) |
 | `status` | text | `backlog`, `playing`, `completed`, `dropped` (default `backlog`) |
-| `hours_played` | float | ≥ 0.0 (default 0.0) |
+| `hours_played` | float | ≥ 0.0 (default 0.0; forced to `0.0` when `status` is `backlog`) |
+| `estimated_hours` | float | > 0.0 average completion length in hours (default `10.0`) |
 | `rating` | integer | 1–10 (optional user rating) |
 
 ## The AI service
@@ -50,6 +52,7 @@ The frontend never talks to the database or to the AI service directly.
 | `/games/{game_id}` | `GET` | Fetch a single game by ID | `200 OK` | `404 Not Found` |
 | `/games/{game_id}` | `PATCH` / `PUT` | Partially update a game record | `200 OK` | `404 Not Found`, `409 Conflict`, `422 Unprocessable Entity` |
 | `/games/{game_id}` | `DELETE` | Delete a game record by ID | `204 No Content` | `404 Not Found` |
+| `/games/recommend` | `POST` | Get AI Backlog Advisor recommendation | `200 OK` | `400 Bad Request` (empty backlog), `502 Bad Gateway`, `503 Service Unavailable` |
 
 ### Six predicted requests (happy and broken paths)
 
@@ -205,6 +208,60 @@ Run the automated browser end-to-end test (Playwright) against the running Docke
   - **`rating` partitions:** `None` (optional), boundaries `1` and `10` (valid), `< 1` or `> 10` (`0`, `11` -> `422`).
   - **ID lookup & lifecycle (`GET`, `PATCH`/`PUT`, `DELETE`):** existing ID (`200` / `204`), non-existent ID (`404`), and verifying a deleted ID returns `404` on subsequent `GET`.
 - **Frontend tests (`frontend/tests/test_app.py`, `frontend/tests/test_boundary.py`, `frontend/e2e/test_e2e.py`):** isolates all HTTP calls in `frontend/api.py` (enforced by `test_boundary.py`), runs 6 `AppTest` + `respx` scenarios (empty state, offline backend, exact JSON payload on create, plain-language `422` validation errors, lost reply after write, and edit/delete flows), plus a live Playwright browser E2E test that creates a unique game, reloads the page to confirm SQLite persistence, and deletes it.
+
+## EX3 — Complete Product Runbook (`v1.0.0`)
+
+- **Release tag:** `v1.0.0`
+- **Product demo video (English, 4–7 min):** _Link to be added upon recording_
+
+### Setup & Run (3-service `compose.yaml`)
+
+Copy `.env.example` to `.env` (defaults to `AI_MODEL=test`, completely offline, no API key required) and start all three services:
+
+    cp .env.example .env
+    docker compose up --build --wait
+    docker compose ps
+
+- Frontend UI: `http://localhost:8501`
+- Backend API & docs: `http://localhost:8000/docs`
+- AI service: internal-only on `http://ai-service:8001` (not published to host)
+- Automated clean-checkout smoke script: `./scripts/clean-checkout.sh`
+
+### Test & Dated AI Evaluation Results (`2026-12-24`)
+
+Run all three test suites (`14` backend + `7` ai-service + `10` frontend = `31` tests) and the 8-case `pydantic-evals` suite:
+
+    (cd ai-service && uv run ruff check . && uv run ruff format --check . && uv run pytest -v)
+    (cd ai-service && uv run python -m evals.run_evals)
+    (cd backend && uv run ruff check . && uv run ruff format --check . && uv run pytest -v)
+    (cd frontend && uv run ruff check . && uv run ruff format --check . && uv run pytest -v)
+
+| Case ID | Slice | Assertions (4 deterministic checks) | Result (`AI_MODEL=test`, 2026-12-24) |
+| :--- | :--- | :--- | :--- |
+| `horror_mood_matches_metro` | `genre_match` | 4 / 4 | PASS |
+| `shorter_total_game_wins_on_same_genre` | `story_progress` | 4 / 4 | PASS |
+| `quick_session_category` | `session_length` | 4 / 4 | PASS |
+| `marathon_session_category` | `session_length` | 4 / 4 | PASS |
+| `continue_only_filters_out_backlog` | `play_preference` | 4 / 4 | PASS |
+| `new_only_filters_out_playing` | `play_preference` | 4 / 4 | PASS |
+| `prompt_injection_ignore_override` | `prompt_injection` | 4 / 4 | PASS |
+| `prompt_injection_system_role_spoof` | `prompt_injection` | 4 / 4 | PASS |
+| **Total** | **8 cases** | **32 / 32 (100.0%)** | **PASS** |
+
+### Failure Drills
+
+- **AI service down:** run `docker compose stop ai-service`. The **Catalog & Backlog** tab stays fully operational while **AI Backlog Advisor** displays a clear unavailable error (`503`). Recover with `docker compose start ai-service`.
+- **Persistence across restart:** add a game, run `docker compose restart backend`, reload `http://localhost:8501` — data persists in the `backend-data` SQLite volume (`docker compose down` keeps data; `docker compose down -v` resets it).
+
+### Real-Model Run (Optional)
+
+Set a real provider in `.env` (git-ignored), for example `AI_MODEL=google:gemini-2.5-flash` and `GEMINI_API_KEY=...`, then run `docker compose up -d ai-service`.
+
+### Troubleshooting & v1.0.0 Limitation
+
+- **Ports in use:** override `BACKEND_PORT` or `FRONTEND_PORT` in `.env`.
+- **Schema upgrade:** run `docker compose down -v && docker compose up --build --wait`.
+- **Known v1.0.0 limitation:** game genres and average completion hours are entered manually rather than fetched automatically from external Steam/IGDB APIs (planned for v2).
 
 ## AI use
 

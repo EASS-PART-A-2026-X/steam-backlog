@@ -1,7 +1,9 @@
+*.db
+*.pyc
 .env
-.venv/
-__pycache__/
 .pytest_cache/
 .ruff_cache/
+.venv/
+__pycache__/
+backend/data/*.db
 data/
-*.db
