@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: steam-backlog-ai
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./ai-service/Dockerfile
+    dockerContext: ./ai-service
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8001"
+      - key: AI_MODEL
+        value: "test"
+      - key: PYDANTIC_AI_NO_BANNER
+        value: "1"
+
+  - type: web
+    name: steam-backlog-backend
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: DATABASE_URL
+        value: "sqlite:////app/data/steam_backlog.db"
+      - key: AI_SERVICE_URL
+        fromService:
+          type: web
+          name: steam-backlog-ai
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: steam-backlog-frontend
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PORT
+        value: "8501"
+      - key: BACKEND_URL
+        fromService:
+          type: web
+          name: steam-backlog-backend
+          envVarKey: RENDER_EXTERNAL_URL
