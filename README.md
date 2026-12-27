@@ -212,7 +212,7 @@ Run the automated browser end-to-end test (Playwright) against the running Docke
 ## EX3 — Complete Product Runbook (`v1.0.0`)
 
 - **Release tag:** `v1.0.0`
-- **Product demo video (English, 4–7 min):** _Link to be added upon recording_
+- **Product demo video (English, 4–7 min):** [EX3 Product Demo Video (Google Drive)](https://drive.google.com/file/d/1XauFId7YZh2hKj7UuIGoyCm3eRgtOfyq/view?usp=sharing)
 
 ### Setup & Run (3-service `compose.yaml`)
 
